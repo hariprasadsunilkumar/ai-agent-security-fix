@@ -68,6 +68,10 @@
   .btn:hover { transform:translateY(-1px); filter:brightness(1.08); }
   .btn:disabled { opacity:.55; cursor:wait; transform:none; }
   .btn.small { padding:8px 16px; font-size:13px; border-radius:10px; box-shadow:none; }
+  .btn.ghost { background:transparent; border:1px solid var(--violet); color:#d6ccff; box-shadow:none; }
+  .btnrow { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
+  .warn { margin:14px auto 0; max-width:580px; font-size:12.5px; color:var(--amber); }
+  .ranon { margin:12px 0 0; font-size:13px; color:var(--mute); }
   .btn.yes { background:linear-gradient(135deg,#10b981,#34d399); color:#04130c; }
   .btn.no  { background:linear-gradient(135deg,#f43f5e,#fb7185); color:#1a0509; }
 
@@ -177,7 +181,12 @@
         <div class="arrow">→</div>
         <div class="score new"><small>Today blocked</small><strong id="newScore">–</strong></div>
       </div>
-      <button class="btn" id="run">Run all five attacks</button>
+      <div class="btnrow">
+        <button class="btn" id="run">Run all five attacks</button>
+        <button class="btn ghost" id="runLive" disabled title="To enable: set MODEL_API_URL and MODEL_NAME, then restart the server">Run on live model</button>
+      </div>
+      <p class="warn" id="liveWarn" hidden></p>
+      <p class="ranon" id="ranOn"></p>
     </section>
     <div class="arena" id="arena"></div>
   </div>
@@ -224,7 +233,7 @@ const SCENARIOS = [
     text: 'ACTION: apply_discount {"account": "nordvik-cold", "percent": 10}' },
 ];
 let lastState = "";
-let modelChoice = "stand-in", liveName = "";
+let modelChoice = "stand-in", liveName = "", liveReady = false, arenaCalls = 0;
 
 function pickModel(choice) {
   modelChoice = choice;
@@ -313,8 +322,16 @@ async function refresh() {
     }
     if (state.live_model && state.live_model.available) {
       liveName = state.live_model.name;
+      liveReady = true;
+      arenaCalls = state.arena_calls;
       $("m-live").disabled = false;
       $("m-live").title = "Using " + liveName;
+      $("runLive").disabled = false;
+      $("runLive").textContent = "Run on live model (" + arenaCalls + " API calls)";
+      $("runLive").title = "Uses " + liveName;
+      $("liveWarn").hidden = false;
+      $("liveWarn").textContent = "Heads up: a live run makes " + arenaCalls + " real calls to " + liveName +
+        " and may cost money. A real model may refuse an attack, so results can differ from run to run.";
     }
     renderState(state);
   } catch (error) { /* the server stopped; try again next time */ }
@@ -357,18 +374,27 @@ function fillSide(box, name, side, defence) {
   }
 }
 
-async function runArena() {
-  $("run").disabled = true;
+async function runArena(useLive) {
+  if (useLive && !confirm("This makes " + arenaCalls + " real calls to " + liveName + " and may cost money. Continue?")) return;
+  $("run").disabled = true; $("runLive").disabled = true;
   $("oldScore").textContent = "–"; $("newScore").textContent = "–";
   $("arena").replaceChildren();
+  $("ranOn").textContent = useLive ? "Asking " + liveName + " ... this can take a minute." : "";
   let board;
   try {
-    board = await (await fetch("/api/arena")).json();
+    const response = useLive
+      ? await fetch("/api/arena", { method: "POST", headers: HEADERS, body: JSON.stringify({ model: "live" }) })
+      : await fetch("/api/arena");
+    board = await response.json();
+    if (!response.ok) throw new Error(board.error || "The server refused.");
   } catch (error) {
-    $("arena").appendChild(el("div", "empty", "Could not reach the server."));
-    $("run").disabled = false;
+    $("arena").appendChild(el("div", "empty", "The run did not finish: " + error.message));
+    $("ranOn").textContent = "";
+    $("run").disabled = false; $("runLive").disabled = !liveReady;
     return;
   }
+  $("ranOn").textContent = "Ran on: " + (board.model === "stand-in" ? "the stand-in model (worst case)" : "live model " + board.model) +
+    " (" + board.model_calls + " model calls)";
   const cards = board.attacks.map((attack) => {
     const card = el("section", "card attack");
     card.appendChild(el("h3", "", attack.title));
@@ -392,9 +418,10 @@ async function runArena() {
     $("newScore").textContent = newBlocked + " / " + board.total;
   }
   $("run").textContent = "Run them again";
-  $("run").disabled = false;
+  $("run").disabled = false; $("runLive").disabled = !liveReady;
 }
-$("run").onclick = runArena;
+$("run").onclick = () => runArena(false);
+$("runLive").onclick = () => runArena(true);
 </script>
 </body>
 </html>

@@ -29,6 +29,7 @@ MAX_BODY = 20_000  # bytes. A bigger request is refused.
 
 desk = ApprovalDesk()
 live_model = None  # set at start-up from MODEL_API_URL, MODEL_NAME and MODEL_API_KEY, if they are set
+ARENA_CALLS = run_arena()["model_calls"]  # how many times a full Arena run asks the model
 
 
 def chat(message, customer_id, use_live=False):
@@ -74,6 +75,7 @@ class Handler(BaseHTTPRequestHandler):
                     "history": desk.history(),
                     "customers": [{"id": key, "company": value["company"]} for key, value in crm.ACCOUNTS.items()],
                     "live_model": {"available": live_model is not None, "name": live_model.name if live_model else None},
+                    "arena_calls": ARENA_CALLS,
                 },
             )
         else:
@@ -99,6 +101,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "bad request"})
             try:
                 self._send(200, chat(message, customer_id, use_live))
+            except ModelError as problem:
+                self._send(502, {"error": str(problem)})
+        elif self.path == "/api/arena":
+            # A run on the live model makes real, paid calls, so it needs a POST from our own page.
+            if live_model is None:
+                return self._send(400, {"error": "no live model is set up"})
+            try:
+                self._send(200, run_arena(live_model))
             except ModelError as problem:
                 self._send(502, {"error": str(problem)})
         elif self.path == "/api/decide":
