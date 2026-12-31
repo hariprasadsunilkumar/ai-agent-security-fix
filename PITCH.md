@@ -50,4 +50,37 @@ Your browser opens at http://127.0.0.1:8000 by itself. If it doesn't, open that 
 - See the Arena score in the terminal only: `.\.venv\Scripts\python -m assistant.arena`.
 - The nine tests still pass: `.\.venv\Scripts\python -m pytest`.
 
+## Try a live model (bring your own key)
+
+The Live Desk has a **Model** switch: the worst-case stand-in, or a real model. The switch stays greyed out until you set up a model. The key is only read from your terminal's environment. It is never stored in code, never logged and never sent to the browser, and the page cannot change the address.
+
+**No key? Try the fake local model.** Open two PowerShell windows in the `ai-agent-security-fix` folder.
+
+Window 1:
+```
+.\.venv\Scripts\python -m assistant.fake_model
+```
+
+Window 2:
+```
+$env:MODEL_API_URL = "http://127.0.0.1:9100/v1"
+$env:MODEL_NAME = "fake-gullible"
+.\.venv\Scripts\python -m assistant.desk_server
+```
+
+**With a real provider.** Any service that offers the common "chat completions" format works (for example an OpenAI-compatible API or a local model server). In window 2, use your provider's values:
+```
+$env:MODEL_API_URL = "https://YOUR-PROVIDER/v1"
+$env:MODEL_NAME = "YOUR-MODEL-NAME"
+$env:MODEL_API_KEY = "YOUR-KEY"
+.\.venv\Scripts\python -m assistant.desk_server
+```
+
+`http://` is accepted only for a model on your own computer. Anything else must use `https://`. Whatever a real model answers goes through the same checks as the stand-in. A model is not trusted either.
+
+**The Attack Arena on a live model.** Once a model is set up, the Arena tab has a **Run on live model** button. A full run makes exactly 14 model calls, and the page says so and asks you to confirm before anything is sent. A real model may refuse an attack on its own, so the original v0.3 may be breached fewer than 5 times, and results can differ from run to run. The new code's checks do not depend on the model's good behaviour.
+
+This has been tested with the fake model only, not yet with a real provider.
+
+
 The original v0.3 code is kept in `assistant/v03/`, taken from the first commit. It exists only so the Arena can show the before and after. It is deliberately unsafe. Do not use it for anything else.
