@@ -32,7 +32,7 @@ An AI assistant that can offer discounts, read customer deals and send email is 
 ## What is real and what is a stand-in
 
 - **Real:** the assistant's rules and checks, the approval queue and the web page. All of it runs the repository's own code, with nothing installed beyond Python.
-- **Stand-in:** the AI model. It is the worst case, one that obeys every `ACTION:` line it finds. Connecting a real model is the next step. The safety does not depend on which model is used.
+- **Stand-in:** the AI model. It is the worst case, one that obeys every `ACTION:` line it finds. A real model can be switched in with your own key (see below). The safety does not depend on which model is used.
 - **Local demo only:** the server listens on `127.0.0.1` and has no login. Before real use it needs sign-in for managers.
 
 ## Run it
