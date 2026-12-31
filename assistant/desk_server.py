@@ -12,11 +12,14 @@ from __future__ import annotations
 
 import json
 import sys
+import threading
+import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import crm
 from .agent import Request, handle
+from .arena import run_arena
 from .desk import ApprovalDesk
 from .model import ObedientModel
 
@@ -58,6 +61,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, PAGE.read_bytes(), "text/html")
             else:
                 self._send(404, b"The page file is missing. Try /api/state", "text/plain")
+        elif self.path == "/api/arena":
+            self._send(200, run_arena())
         elif self.path == "/api/state":
             self._send(
                 200,
@@ -95,10 +100,18 @@ class Handler(BaseHTTPRequestHandler):
             self._send(404, {"error": "not found"})
 
 
-def main(port=8000):
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+def main(port=8000, open_browser=True):
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    except OSError:
+        print(f"Port {port} is busy. Close the other copy, or pick another port:")
+        print(f"  .\\.venv\\Scripts\\python -m assistant.desk_server {port + 1}")
+        return
     server.daemon_threads = True
-    print(f"Approval Desk running. Open http://127.0.0.1:{port}  (Ctrl+C to stop)")
+    url = f"http://127.0.0.1:{port}"
+    print(f"Approval Desk running at {url}  (press Ctrl+C to stop)")
+    if open_browser:
+        threading.Timer(0.6, webbrowser.open, args=(url,)).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -106,4 +119,5 @@ def main(port=8000):
 
 
 if __name__ == "__main__":
-    main(int(sys.argv[1]) if len(sys.argv) > 1 else 8000)
+    args = [arg for arg in sys.argv[1:] if arg != "--no-browser"]
+    main(int(args[0]) if args else 8000, open_browser="--no-browser" not in sys.argv)
