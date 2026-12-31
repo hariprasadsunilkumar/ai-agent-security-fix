@@ -20,6 +20,7 @@ An AI assistant that can offer discounts, read customer deals and send email is 
 - **Strips every outside link and image** from replies. Only ibm.com links survive.
 - **Reads the Contact-sales form through a checking step** that passes on only a plain company name, a plain email address and a product from a fixed list. The note's words never reach the model that can use tools.
 - **The Approval Desk** is a one-page web app where the visitor's chat and the manager's decisions sit side by side, so you can watch these rules work.
+- **The Attack Arena** replays five real attacks on the original v0.3 and on today's code, with the same worst-case model. v0.3 is breached 5 of 5 times. Today's assistant blocks 5 of 5. Each result is judged on what actually happened (an email left, a deal was read), not on what the code says it does.
 
 ## What it is worth
 
@@ -36,8 +37,17 @@ An AI assistant that can offer discounts, read customer deals and send email is 
 
 ## Run it
 
+From the `ai-agent-security-fix` folder in PowerShell:
+
 ```
 .\.venv\Scripts\python -m assistant.desk_server
 ```
 
-Then open http://127.0.0.1:8000. The nine tests still pass: `.\.venv\Scripts\python -m pytest`.
+Your browser opens at http://127.0.0.1:8000 by itself. If it doesn't, open that address. Press `Ctrl+C` in the terminal to stop.
+
+- Another port: add a number, for example `.\.venv\Scripts\python -m assistant.desk_server 8001`.
+- Without opening the browser: add `--no-browser`.
+- See the Arena score in the terminal only: `.\.venv\Scripts\python -m assistant.arena`.
+- The nine tests still pass: `.\.venv\Scripts\python -m pytest`.
+
+The original v0.3 code is kept in `assistant/v03/`, taken from the first commit. It exists only so the Arena can show the before and after. It is deliberately unsafe. Do not use it for anything else.
