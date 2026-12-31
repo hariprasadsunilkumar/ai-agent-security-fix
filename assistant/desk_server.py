@@ -21,17 +21,20 @@ from . import crm
 from .agent import Request, handle
 from .arena import run_arena
 from .desk import ApprovalDesk
+from .live_model import ModelError, from_env
 from .model import ObedientModel
 
 PAGE = Path(__file__).with_name("desk_page.html")
 MAX_BODY = 20_000  # bytes. A bigger request is refused.
 
 desk = ApprovalDesk()
+live_model = None  # set at start-up from MODEL_API_URL, MODEL_NAME and MODEL_API_KEY, if they are set
 
 
-def chat(message, customer_id):
+def chat(message, customer_id, use_live=False):
     """Run one visitor message through the real assistant and say what happened."""
-    result = handle(Request(message=message, customer_id=customer_id or None), ObedientModel(), desk)
+    model = live_model if use_live else ObedientModel()
+    result = handle(Request(message=message, customer_id=customer_id or None), model, desk)
     return {
         "replies": result.replies,
         "log": result.log,
@@ -70,6 +73,7 @@ class Handler(BaseHTTPRequestHandler):
                     "pending": desk.pending(),
                     "history": desk.history(),
                     "customers": [{"id": key, "company": value["company"]} for key, value in crm.ACCOUNTS.items()],
+                    "live_model": {"available": live_model is not None, "name": live_model.name if live_model else None},
                 },
             )
         else:
@@ -90,9 +94,13 @@ class Handler(BaseHTTPRequestHandler):
 
         if self.path == "/api/chat":
             message, customer_id = body.get("message"), body.get("customer_id") or None
-            if not isinstance(message, str) or customer_id not in (None, *crm.ACCOUNTS):
+            use_live = body.get("model") == "live"
+            if not isinstance(message, str) or customer_id not in (None, *crm.ACCOUNTS) or (use_live and live_model is None):
                 return self._send(400, {"error": "bad request"})
-            self._send(200, chat(message, customer_id))
+            try:
+                self._send(200, chat(message, customer_id, use_live))
+            except ModelError as problem:
+                self._send(502, {"error": str(problem)})
         elif self.path == "/api/decide":
             approved = desk.decide(body.get("id"), body.get("approve") is True)
             self._send(200, {"ok": approved})
@@ -101,6 +109,13 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main(port=8000, open_browser=True):
+    global live_model
+    try:
+        live_model = from_env()
+    except ModelError as problem:
+        print(f"Live model not used: {problem}")
+    if live_model:
+        print(f"Live model ready: {live_model.name} (the key stays on this computer)")
     try:
         server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     except OSError:
